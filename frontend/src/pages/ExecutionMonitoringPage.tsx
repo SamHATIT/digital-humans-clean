@@ -1,327 +1,175 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Download, ArrowLeft, Send, CheckCircle, Circle, Loader } from 'lucide-react';
-import { executions, projects } from '../services/api';
+import React from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { useExecutionProgress } from '../hooks/useExecutionProgress';
+import { AGENTS, type Agent } from '../lib/constants';
+import { getDownloadUrl } from '../services/api';
 
-// Mapping complet des agents avec avatars large (400x400)
-const AGENTS_INFO = {
-  'ba': { name: 'Olivia', role: 'Business Analyst', avatar: '/avatars/large/olivia-ba.png' },
-  'architect': { name: 'Marcus', role: 'Solution Architect', avatar: '/avatars/large/marcus-architect.png' },
-  'apex': { name: 'Diego', role: 'Apex Developer', avatar: '/avatars/large/diego-apex.png' },
-  'lwc': { name: 'Zara', role: 'LWC Developer', avatar: '/avatars/large/zara-lwc.png' },
-  'admin': { name: 'Raj', role: 'Salesforce Administrator', avatar: '/avatars/large/raj-admin.png' },
-  'qa': { name: 'Elena', role: 'QA Engineer', avatar: '/avatars/large/elena-qa.png' },
-  'devops': { name: 'Jordan', role: 'DevOps Engineer', avatar: '/avatars/large/jordan-devops.png' },
-  'data': { name: 'Aisha', role: 'Data Migration Specialist', avatar: '/avatars/large/aisha-data.png' },
-  'trainer': { name: 'Lucas', role: 'Technical Trainer', avatar: '/avatars/large/lucas-trainer.png' },
-  'pm': { name: 'Sophie', role: 'PM Orchestrator', avatar: '/avatars/large/sophie-pm.png' },
-};
+const ExecutionMonitoringPage: React.FC = () => {
+  const { executionId } = useParams();
+  const { progress, loading, error } = useExecutionProgress(Number(executionId));
 
-interface Task {
-  order: number;
-  name: string;
-  agent: string;
-  status: 'completed' | 'running' | 'waiting';
-}
-
-interface ChatMessage {
-  from: 'user' | 'pm';
-  message: string;
-  timestamp: Date;
-}
-
-export default function ExecutionMonitoringPage() {
-  const { executionId } = useParams<{ executionId: string }>();
-  const navigate = useNavigate();
-  
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [currentAgent, setCurrentAgent] = useState<string | null>(null);
-  const [executionStatus, setExecutionStatus] = useState<string>('running');
-  const [project, setProject] = useState<any>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [sdsPath, setSdsPath] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (executionId) {
-      loadInitialData();
-      const interval = setInterval(fetchProgress, 3000);
-      return () => clearInterval(interval);
-    }
-  }, [executionId]);
-
-  const loadInitialData = async () => {
-    try {
-      // Charger les infos de l'exécution pour récupérer le project_id
-      const execData = await executions.getProgress(Number(executionId));
-      if (execData.project_id) {
-        const projectData = await projects.get(execData.project_id);
-        setProject(projectData);
-      }
-      setIsLoading(false);
-    } catch (error) {
-      console.error('Error loading initial data:', error);
-      setIsLoading(false);
-    }
-  };
-
-  const fetchProgress = async () => {
-    try {
-      const data = await executions.getDetailedProgress(Number(executionId));
-      
-      setTasks(data.tasks || []);
-      setExecutionStatus(data.status);
-      setSdsPath(data.sds_document_path);
-      
-      // Trouver l'agent en cours
-      const runningTask = data.tasks?.find((t: Task) => t.status === 'running');
-      if (runningTask) {
-        setCurrentAgent(runningTask.agent);
-      } else if (data.status === 'completed' || data.status === 'SDS Completed') {
-        setCurrentAgent('pm'); // Sophie pour la consolidation finale
-      }
-      
-      // Arrêter le polling si terminé
-      if (data.status === 'completed' || data.status === 'failed' || data.status === 'SDS Completed') {
-        return; // Le interval sera nettoyé par useEffect cleanup
-      }
-    } catch (error) {
-      console.error('Error fetching progress:', error);
-    }
-  };
-
-  const handleSendMessage = async () => {
-    if (!chatInput.trim()) return;
-    
-    const userMessage: ChatMessage = {
-      from: 'user',
-      message: chatInput,
-      timestamp: new Date()
-    };
-    
-    setChatMessages([...chatMessages, userMessage]);
-    setChatInput('');
-    
-    try {
-      const response = await executions.chatWithPM(Number(executionId), chatInput);
-      const pmMessage: ChatMessage = {
-        from: 'pm',
-        message: response.pm_response,
-        timestamp: new Date()
-      };
-      setChatMessages(prev => [...prev, pmMessage]);
-    } catch (error) {
-      console.error('Error sending message:', error);
-    }
-  };
-
-  const handleDownloadSDS = () => {
-    if (sdsPath) {
-      window.open(executions.getResultFile(Number(executionId)), '_blank');
-    }
-  };
-
-  const completedCount = tasks.filter(t => t.status === 'completed').length;
-  const totalCount = tasks.length;
-
-  if (isLoading) {
+  if (loading && !progress) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <Loader className="animate-spin h-12 w-12 text-blue-600 mx-auto mb-4" />
-          <p className="text-gray-600">Loading execution data...</p>
-        </div>
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mb-4"></div>
+        <p className="text-slate-400 animate-pulse">Connecting to Neural Link...</p>
       </div>
     );
   }
 
+  if (error) {
+    return (
+      <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-6 text-center max-w-2xl mx-auto mt-10">
+        <h3 className="text-red-500 font-bold text-xl mb-2">Connection Error</h3>
+        <p className="text-red-400 mb-4">{error}</p>
+        <Link to="/dashboard" className="text-white underline">Return to Dashboard</Link>
+      </div>
+    );
+  }
+
+  if (!progress) return null;
+
+  const isComplete = progress.status === 'completed';
+  const isFailed = progress.status === 'failed';
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-24">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => navigate('/projects')}
-              className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition"
-            >
-              <ArrowLeft size={20} />
-              <span>Back to Projects</span>
-            </button>
-            
-            <div className="text-center flex-1 mx-8">
-              <h1 className="text-2xl font-bold text-gray-900">
-                {project?.name || 'Project Execution'}
-              </h1>
-              <p className="text-sm text-gray-600 mt-1">
-                {project?.salesforce_product} • {project?.organization_type}
-              </p>
-            </div>
-            
-            <div className="flex items-center gap-3">
-              <div className={`px-4 py-2 rounded-lg font-medium text-sm ${
-                executionStatus === 'running' ? 'bg-blue-100 text-blue-700' :
-                executionStatus === 'SDS Completed' || executionStatus === 'completed' ? 'bg-green-100 text-green-700' :
-                executionStatus === 'failed' ? 'bg-red-100 text-red-700' :
-                'bg-gray-100 text-gray-700'
-              }`}>
-                {executionStatus.toUpperCase()}
-              </div>
-              <div className="text-sm text-gray-600">
-                <span className="font-semibold">{completedCount}</span> / {totalCount} tasks
-              </div>
-            </div>
+    <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
+      {/* Status Header */}
+      <div className="bg-slate-800/50 backdrop-blur-md border border-slate-700 rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <h1 className="text-2xl font-bold text-white">Execution #{progress.execution_id}</h1>
+            <span className={`px-3 py-1 rounded-full text-sm font-bold uppercase tracking-wide ${
+                isComplete ? 'bg-green-500/20 text-green-400' :
+                isFailed ? 'bg-red-500/20 text-red-400' :
+                'bg-cyan-500/20 text-cyan-400 animate-pulse'
+            }`}>
+              {progress.status}
+            </span>
           </div>
+          <p className="text-slate-400">Real-time agent orchestration monitoring</p>
         </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-8">
-        <div className="grid grid-cols-5 gap-8">
-          
-          {/* Timeline - Left 40% */}
-          <div className="col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6 max-h-[calc(100vh-250px)] overflow-y-auto">
-            <h2 className="text-lg font-semibold mb-6 text-gray-900">Execution Timeline</h2>
-            
-            <div className="space-y-4">
-              {tasks.map((task, index) => (
-                <div key={task.order} className="relative">
-                  {/* Vertical line */}
-                  {index < tasks.length - 1 && (
-                    <div className="absolute left-4 top-12 bottom-0 w-0.5 bg-gray-200" />
-                  )}
-                  
-                  <div className={`relative flex items-start gap-4 p-4 rounded-lg transition-all ${
-                    task.status === 'completed' ? 'opacity-60' :
-                    task.status === 'running' ? 'bg-blue-50 ring-2 ring-blue-200' :
-                    'opacity-40'
-                  }`}>
-                    {/* Icon */}
-                    <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
-                      task.status === 'completed' ? 'bg-green-100 text-green-600' :
-                      task.status === 'running' ? 'bg-blue-500 text-white' :
-                      'bg-gray-200 text-gray-400'
-                    }`}>
-                      {task.status === 'completed' ? <CheckCircle size={18} /> :
-                       task.status === 'running' ? <Loader size={18} className="animate-spin" /> :
-                       <Circle size={18} />}
-                    </div>
-                    
-                    {/* Content */}
-                    <div className="flex-1">
-                      <h3 className={`font-medium ${
-                        task.status === 'completed' ? 'line-through text-gray-500' :
-                        task.status === 'running' ? 'text-blue-900' :
-                        'text-gray-600'
-                      }`}>
-                        {task.name}
-                      </h3>
-                      <p className="text-sm text-gray-500 mt-1">
-                        Agent: {AGENTS_INFO[task.agent as keyof typeof AGENTS_INFO]?.name || task.agent}
-                      </p>
-                    </div>
-                  </div>
+        
+        {/* Global Progress Bar */}
+        <div className="w-full md:w-1/2">
+            <div className="flex justify-between text-sm mb-2">
+                <span className="text-slate-400">Total Progress</span>
+                <span className="text-white font-mono">{Math.round(progress.progress)}%</span>
+            </div>
+            <div className="w-full bg-slate-700/50 rounded-full h-4 overflow-hidden border border-slate-600/50">
+                <div 
+                    className={`h-full transition-all duration-1000 ease-out relative ${
+                        isFailed ? 'bg-red-500' : 'bg-gradient-to-r from-cyan-500 to-purple-600'
+                    }`}
+                    style={{ width: `${progress.progress}%` }}
+                >
+                    {!isComplete && !isFailed && (
+                        <div className="absolute inset-0 bg-white/30 animate-[shimmer_2s_infinite] w-full"></div>
+                    )}
                 </div>
-              ))}
             </div>
-          </div>
-
-          {/* Agent Display - Right 60% */}
-          <div className="col-span-3 bg-white rounded-lg shadow-sm border border-gray-200 p-8 flex flex-col items-center justify-center min-h-[500px]">
-            {currentAgent && AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO] ? (
-              <div className="text-center animate-fadeIn">
-                <img
-                  src={AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO].avatar}
-                  alt={AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO].name}
-                  className="w-64 h-64 rounded-full mx-auto mb-6 shadow-2xl ring-4 ring-blue-100 object-cover"
-                  onError={(e) => {
-                    e.currentTarget.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="%234F46E5"/><text x="50%" y="50%" text-anchor="middle" dy=".3em" fill="white" font-size="96" font-family="sans-serif">' + AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO].name[0] + '</text></svg>';
-                  }}
-                />
-                <h2 className="text-3xl font-bold text-gray-900 mb-2">
-                  {AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO].name}
-                </h2>
-                <p className="text-xl text-gray-600 mb-4">
-                  {AGENTS_INFO[currentAgent as keyof typeof AGENTS_INFO].role}
-                </p>
-                {executionStatus === 'running' && (
-                  <div className="flex items-center justify-center gap-2 text-blue-600">
-                    <div className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                    <span className="text-sm font-medium">Currently working...</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="text-center text-gray-400">
-                <Circle size={64} className="mx-auto mb-4" />
-                <p>Waiting for execution to start...</p>
-              </div>
-            )}
-          </div>
         </div>
       </div>
 
-      {/* Chat PM - Sticky Bottom */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          {/* Messages récents (max 3) */}
-          {chatMessages.length > 0 && (
-            <div className="mb-3 space-y-2 max-h-32 overflow-y-auto">
-              {chatMessages.slice(-3).map((msg, idx) => (
-                <div key={idx} className={`flex ${msg.from === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-md px-4 py-2 rounded-lg text-sm ${
-                    msg.from === 'user' 
-                      ? 'bg-blue-600 text-white' 
-                      : 'bg-gray-100 text-gray-900'
-                  }`}>
-                    {msg.message}
-                  </div>
-                </div>
-              ))}
+      {/* Agents Flow */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        {/* Render Completed Agents */}
+        {progress.completed_agents.map(agentId => {
+            const agent = AGENTS.find(a => a.id === agentId);
+            if (!agent) return null;
+            return <AgentCard key={agentId} agent={agent} status="completed" />;
+        })}
+
+        {/* Render Current Agent */}
+        {progress.current_agent && (
+            (() => {
+                const agent = AGENTS.find(a => a.id === progress.current_agent);
+                return agent ? <AgentCard key={agent.id} agent={agent} status="working" /> : null;
+            })()
+        )}
+
+        {/* Determine pending agents is hard without knowing the full list passed to execute initially. 
+            However, the prompt focuses on monitoring what IS happening. 
+            We can infer strictly from the context of "completed" and "current". 
+            Future/pending agents might not be in the API response structure provided in prompt 
+            (it only lists current and completed). 
+            So we only show what the API gives us to be safe and strictly adhere to "No Mocks".
+        */}
+      </div>
+
+      {/* Terminal / Output Log Preview (Optional Enhancement based on 'agent_outputs') */}
+      {Object.keys(progress.agent_outputs).length > 0 && (
+        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 font-mono text-sm text-slate-300 overflow-hidden">
+            <div className="flex items-center gap-2 mb-3 border-b border-slate-800 pb-2">
+                <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+                <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                <span className="ml-2 text-slate-500">System Logs</span>
             </div>
-          )}
-          
-          {/* Input */}
-          <div className="flex items-center gap-3">
-            <div className="flex-shrink-0">
-              <img
-                src="/avatars/small/sophie-pm.png"
-                alt="Sophie"
-                className="w-10 h-10 rounded-full"
-              />
+            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
+                {Object.entries(progress.agent_outputs).map(([agentId, _output]) => (
+                    <div key={agentId} className="border-l-2 border-slate-700 pl-3 py-1">
+                        <span className="text-cyan-500">[{agentId.toUpperCase()}]</span>: <span className="text-slate-400">Output generated successfully.</span>
+                        {/* We assume output is large so we don't dump it all, just indication */}
+                    </div>
+                ))}
             </div>
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-              placeholder="Ask Sophie (PM) a question..."
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              disabled={executionStatus === 'failed'}
-            />
-            <button
-              onClick={handleSendMessage}
-              disabled={!chatInput.trim() || executionStatus === 'failed'}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition flex items-center gap-2"
+        </div>
+      )}
+
+      {/* Download Action */}
+      {isComplete && (
+        <div className="flex justify-center pt-8 pb-20">
+            <a 
+                href={getDownloadUrl(progress.execution_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white text-lg font-bold py-4 px-12 rounded-xl shadow-lg shadow-green-500/20 transform hover:scale-105 transition-all flex items-center gap-3"
             >
-              <Send size={18} />
-              <span>Send</span>
-            </button>
-            
-            {/* Download Button */}
-            {(executionStatus === 'SDS Completed' || executionStatus === 'completed') && sdsPath && (
-              <button
-                onClick={handleDownloadSDS}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center gap-2 font-medium"
-              >
-                <Download size={18} />
-                <span>Download SDS</span>
-              </button>
-            )}
-          </div>
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Download SDS Document
+            </a>
         </div>
-      </div>
+      )}
     </div>
   );
+};
+
+const AgentCard: React.FC<{ agent: Agent; status: 'completed' | 'working' | 'pending' }> = ({ agent, status }) => {
+    return (
+        <div className={`relative p-4 rounded-xl border transition-all duration-500 ${
+            status === 'working' 
+                ? 'bg-cyan-900/10 border-cyan-500 ring-1 ring-cyan-500/50 shadow-[0_0_30px_rgba(6,182,212,0.15)] scale-105 z-10' 
+                : status === 'completed'
+                ? 'bg-slate-800/50 border-green-500/30 opacity-80'
+                : 'bg-slate-900 border-slate-800 opacity-50'
+        }`}>
+            <div className="flex flex-col items-center text-center">
+                <div className="relative">
+                    <img 
+                        src={agent.avatar} 
+                        alt={agent.name} 
+                        className={`w-16 h-16 rounded-full mb-3 border-2 ${
+                            status === 'working' ? 'border-cyan-400 animate-pulse' : 
+                            status === 'completed' ? 'border-green-500' : 'border-slate-700'
+                        }`} 
+                    />
+                    {status === 'completed' && (
+                        <div className="absolute -bottom-1 -right-1 bg-green-500 text-white rounded-full p-1">
+                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"></path></svg>
+                        </div>
+                    )}
+                </div>
+                <h3 className="text-white font-medium text-sm mb-1">{agent.name.split('(')[0]}</h3>
+                <span className={`text-xs font-mono px-2 py-0.5 rounded ${
+                    status === 'working' ? 'bg-cyan-500/20 text-cyan-400' : 
+                    status === 'completed' ? 'bg-green-500/10 text-green-400' : 'text-slate-500'
+                }`}>
+                    {status === 'working' ? 'PROCESSING' : status === 'completed' ? 'DONE' : 'WAITING'}
+                </span>
+            </div>
+        </div>
+    );
 }
+
+export default ExecutionMonitoringPage;

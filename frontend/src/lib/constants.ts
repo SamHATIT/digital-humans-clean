@@ -1,158 +1,95 @@
-/**
- * Agent definitions for Digital Humans Salesforce Automation
- */
-
+// SOURCE OF TRUTH - DO NOT DUPLICATE
 export interface Agent {
-  id: string;
-  name: string;
-  avatar: string;
+  id: string;           // 'pm', 'ba', etc.
+  name: string;         // 'Sophie (Product Manager)'
+  avatar: string;       // '/avatars/sophie-pm.png' or placeholder
   description: string;
-  estimatedTime: number;
+  estimatedTime: number; // in minutes, for estimation
   required: boolean;
 }
 
+// Hardcoded agent definitions corresponding to backend IDs
 export const AGENTS: Agent[] = [
   {
     id: 'pm',
     name: 'Sophie (Product Manager)',
-    avatar: '/avatars/sophie-pm.png',
-    description: 'Orchestrates project definition and coordinates all agents',
-    estimatedTime: 2,
+    avatar: 'https://picsum.photos/seed/pm/200/200', // Placeholder as explicit assets might be missing in env
+    description: 'Defines project scope, creates user stories, and oversees the entire lifecycle.',
+    estimatedTime: 5,
     required: true
   },
   {
     id: 'ba',
     name: 'Olivia (Business Analyst)',
-    avatar: '/avatars/olivia-ba.png',
-    description: 'Analyzes business requirements and processes',
-    estimatedTime: 4,
+    avatar: 'https://picsum.photos/seed/ba/200/200',
+    description: 'Analyzes requirements, refines acceptance criteria, and ensures business alignment.',
+    estimatedTime: 8,
     required: true
   },
   {
     id: 'architect',
     name: 'Marcus (Solution Architect)',
-    avatar: '/avatars/marcus-architect.png',
-    description: 'Designs technical architecture and integration strategy',
-    estimatedTime: 5,
-    required: false
+    avatar: 'https://picsum.photos/seed/arch/200/200',
+    description: 'Designs the technical architecture, data models, and security constraints.',
+    estimatedTime: 10,
+    required: true
   },
   {
     id: 'apex',
     name: 'Diego (Apex Developer)',
-    avatar: '/avatars/diego-apex.png',
-    description: 'Creates Apex classes, triggers, and backend logic',
-    estimatedTime: 6,
+    avatar: 'https://picsum.photos/seed/apex/200/200',
+    description: 'Implements backend logic, triggers, and batch classes in Apex.',
+    estimatedTime: 15,
     required: false
   },
   {
     id: 'lwc',
     name: 'Zara (LWC Developer)',
-    avatar: '/avatars/zara-lwc.png',
-    description: 'Builds Lightning Web Components and UI',
-    estimatedTime: 5,
+    avatar: 'https://picsum.photos/seed/lwc/200/200',
+    description: 'Builds modern, responsive user interfaces using Lightning Web Components.',
+    estimatedTime: 15,
     required: false
   },
   {
     id: 'admin',
-    name: 'Raj (Administrator)',
-    avatar: '/avatars/raj-admin.png',
-    description: 'Configures objects, fields, flows, and validation rules',
-    estimatedTime: 4,
+    name: 'Raj (Admin)',
+    avatar: 'https://picsum.photos/seed/admin/200/200',
+    description: 'Configures objects, fields, layouts, and declarative automation (Flows).',
+    estimatedTime: 12,
     required: false
   },
   {
     id: 'qa',
     name: 'Elena (QA Engineer)',
-    avatar: '/avatars/elena-qa.png',
-    description: 'Creates test strategy and test cases',
-    estimatedTime: 5,
+    avatar: 'https://picsum.photos/seed/qa/200/200',
+    description: 'Executes test plans, verifies acceptance criteria, and reports bugs.',
+    estimatedTime: 10,
     required: false
   },
   {
     id: 'devops',
-    name: 'Jordan (DevOps Engineer)',
-    avatar: '/avatars/jordan-devops.png',
-    description: 'Sets up CI/CD pipelines and deployment strategy',
-    estimatedTime: 4,
+    name: 'Jordan (DevOps)',
+    avatar: 'https://picsum.photos/seed/devops/200/200',
+    description: 'Manages deployments, CI/CD pipelines, and environment synchronization.',
+    estimatedTime: 5,
     required: false
   },
   {
     id: 'data',
-    name: 'Aisha (Data Migration Specialist)',
-    avatar: '/avatars/aisha-data.png',
-    description: 'Designs data migration strategy and ETL processes',
-    estimatedTime: 4,
+    name: 'Aisha (Data Specialist)',
+    avatar: 'https://picsum.photos/seed/data/200/200',
+    description: 'Handles data migration, transformation, and seed data generation.',
+    estimatedTime: 8,
     required: false
   },
   {
     id: 'trainer',
     name: 'Lucas (Trainer)',
-    avatar: '/avatars/lucas-trainer.png',
-    description: 'Creates training materials and user documentation',
-    estimatedTime: 3,
+    avatar: 'https://picsum.photos/seed/train/200/200',
+    description: 'Creates training materials, user guides, and release notes.',
+    estimatedTime: 5,
     required: false
   }
 ];
 
-/**
- * Calculate total estimated time for selected agents
- */
-export function calculateTotalTime(selectedAgentIds: string[]): number {
-  return AGENTS
-    .filter(agent => selectedAgentIds.includes(agent.id))
-    .reduce((total, agent) => total + agent.estimatedTime, 0);
-}
-
-/**
- * Get agent by ID
- */
-export function getAgentById(id: string): Agent | undefined {
-  return AGENTS.find(agent => agent.id === id);
-}
-
-/**
- * Get all required agents
- */
-export function getRequiredAgents(): Agent[] {
-  return AGENTS.filter(agent => agent.required);
-}
-
-/**
- * Get all optional agents
- */
-export function getOptionalAgents(): Agent[] {
-  return AGENTS.filter(agent => !agent.required);
-}
-
-/**
- * Salesforce product editions
- */
-export const SALESFORCE_PRODUCTS = [
-  'Sales Cloud',
-  'Service Cloud',
-  'Marketing Cloud',
-  'Commerce Cloud',
-  'Experience Cloud',
-  'Analytics Cloud',
-  'Platform'
-];
-
-/**
- * Organization types for Salesforce implementation
- */
-export const ORGANIZATION_TYPES = [
-  'Developer Edition',
-  'Sandbox',
-  'Production'
-];
-
-/**
- * Get avatar path for agent (small = 120x120, large = 400x400)
- */
-export function getAgentAvatar(agentId: string, size: 'small' | 'large' = 'small'): string {
-  const agent = AGENTS.find(a => a.id === agentId);
-  if (!agent) return '/avatars/small/olivia-ba.png'; // fallback
-  
-  const filename = agent.avatar.split('/').pop();
-  return `/avatars/${size}/${filename}`;
-}
+export const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8001';

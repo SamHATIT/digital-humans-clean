@@ -1,68 +1,53 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { projects } from '../services/api';
-import { ExecutionStatus } from '../types';
+import { useState, useEffect, useRef } from 'react';
+import { getExecutionProgress, type ExecutionProgress } from '../services/api';
 
-export const useExecutionProgress = (projectId: string | null) => {
-  const [status, setStatus] = useState<ExecutionStatus | null>(null);
+export const useExecutionProgress = (executionId: number | null) => {
+  const [progress, setProgress] = useState<ExecutionProgress | null>(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  
-  // Use a ref to track if component is mounted to prevent state updates after unmount
-  const isMounted = useRef(true);
+  const pollInterval = useRef<any>(null);
 
   useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
+    if (!executionId) return;
 
-  const fetchStatus = useCallback(async () => {
-    if (!projectId) return;
+    const fetchProgress = async () => {
+      try {
+        const data = await getExecutionProgress(executionId);
+        setProgress(data);
 
-    try {
-      // Don't set global loading true on polling to avoid UI flicker
-      const data = await projects.getStatus(projectId);
-      
-      if (isMounted.current) {
-        setStatus(data);
-        setError(null); // Clear previous errors on success
-        
-        // Stop polling if failed or completed
+        // Stop polling if terminal state reached
         if (data.status === 'completed' || data.status === 'failed') {
-           return true; // Signal to stop
+            if (pollInterval.current) {
+                clearInterval(pollInterval.current);
+                pollInterval.current = null;
+            }
+            setLoading(false);
         }
-      }
-    } catch (err: any) {
-      if (isMounted.current) {
+      } catch (err: any) {
         console.error("Polling error:", err);
-        // Handle generic Network Error or API specific error details
-        const msg = err.response?.data?.detail || err.message || "Failed to fetch execution status";
-        setError(msg);
+        setError(err.message || 'Failed to fetch progress');
+        // Optional: Stop polling on repeated errors to avoid spamming
+        if (pollInterval.current) {
+            clearInterval(pollInterval.current);
+            pollInterval.current = null;
+        }
+        setLoading(false);
       }
-    }
-    return false;
-  }, [projectId]);
-
-  useEffect(() => {
-    if (!projectId) return;
+    };
 
     setLoading(true);
-    // Initial fetch
-    fetchStatus().then(() => {
-      if(isMounted.current) setLoading(false);
-    });
+    fetchProgress(); // Initial fetch
 
-    // Polling Interval (2 seconds)
-    const intervalId = setInterval(async () => {
-      const shouldStop = await fetchStatus();
-      if (shouldStop) {
-        clearInterval(intervalId);
+    // Poll every 3 seconds
+    pollInterval.current = setInterval(fetchProgress, 3000);
+
+    // Cleanup
+    return () => {
+      if (pollInterval.current) {
+        clearInterval(pollInterval.current);
       }
-    }, 2000);
+    };
+  }, [executionId]);
 
-    return () => clearInterval(intervalId);
-  }, [projectId, fetchStatus]);
-
-  return { status, loading, error };
+  return { progress, loading, error };
 };
