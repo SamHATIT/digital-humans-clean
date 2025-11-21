@@ -1,0 +1,21 @@
+version: '3.8'
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8001:8000"
+    environment:
+      - DATABASE_URL=postgresql://digital_humans:SamHatit2025!SecureDB@host.docker.internal:5433/digital_humans_db
+      - OPENAI_API_KEY=your_openai_key_here
+      - SECRET_KEY=sam-hatit-2025
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      
+  frontend:
+    build: ./frontend
+    ports:
+      - "3002:3002"
+    environment:
+      - VITE_API_URL=http://srv1064321.hstgr.cloud:8001
+    depends_on:
+      - backend
